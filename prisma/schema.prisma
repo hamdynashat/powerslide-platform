@@ -1,0 +1,322 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  avatarUrl     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastLoginAt   DateTime?
+  isActive      Boolean   @default(true)
+  isAdmin       Boolean   @default(false)
+  preferences   Json?     @default("{}")
+  settings      Json?     @default("{}")
+  quota         Json?     @default("{}")
+  
+  accounts      Account[]
+  sessions      Session[]
+  presentations Presentation[]
+  comments      Comment[]
+  versions      Version[]
+  aiJobs        AIJob[]
+  media         Media[]
+  templates     Template[]
+  notifications Notification[]
+  collaborations Collaboration[]
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Presentation {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  slides      Json     @default("[]")
+  theme       Json     @default("{}")
+  metadata    Json     @default("{}")
+  publicUrl   String?  @unique
+  isPublic    Boolean  @default(false)
+  isTemplate  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  
+  comments    Comment[]
+  versions    Version[]
+  collaborations Collaboration[]
+  exports     Export[]
+  
+  @@index([ownerId])
+  @@index([isPublic])
+  @@index([isTemplate])
+  @@index([createdAt])
+}
+
+model Slide {
+  id          String   @id @default(cuid())
+  title       String
+  elements    Json     @default("[]")
+  layout      Json     @default("{}")
+  transition  Json     @default("{}")
+  notes       String?
+  order       Int
+  isLocked    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  presentationId String
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  
+  @@index([presentationId, order])
+}
+
+model Element {
+  id        String   @id @default(cuid())
+  type      String   // text, image, chart, shape, embed, etc.
+  content   Json     @default("{}")
+  styles    Json     @default("{}")
+  position  Json     @default("{}")
+  zIndex    Int      @default(0)
+  isVisible Boolean  @default(true)
+  isLocked  Boolean  @default(false)
+  animations Json    @default("[]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  slideId String
+  slide   Slide  @relation(fields: [slideId], references: [id], onDelete: Cascade)
+  
+  @@index([slideId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  position  Json?    @default("{}")
+  isResolved Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  authorId       String
+  author         User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  presentationId String
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  
+  replies Comment[] @relation("CommentReplies")
+  parentId String?
+  parent   Comment? @relation("CommentReplies", fields: [parentId], references: [id])
+  
+  @@index([presentationId])
+  @@index([authorId])
+}
+
+model Version {
+  id          String   @id @default(cuid())
+  title       String?
+  description String?
+  slides      Json     @default("[]")
+  changes     Json     @default("{}")
+  createdAt   DateTime @default(now())
+  
+  authorId       String
+  author         User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  presentationId String
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  
+  @@index([presentationId])
+  @@index([authorId])
+}
+
+model Collaboration {
+  id        String   @id @default(cuid())
+  role      String   // editor, viewer
+  canEdit   Boolean  @default(false)
+  canComment Boolean @default(false)
+  canShare  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  userId         String
+  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  presentationId String
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, presentationId])
+  @@index([presentationId])
+}
+
+model Template {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  category    String
+  tags        String[] @default("[]")
+  slides      Json     @default("[]")
+  theme       Json     @default("{}")
+  preview     String?
+  isPublic    Boolean  @default(false)
+  isFeatured  Boolean  @default(false)
+  downloads   Int      @default(0)
+  rating      Float    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  
+  @@index([category])
+  @@index([isPublic])
+  @@index([isFeatured])
+  @@index([authorId])
+}
+
+model Media {
+  id          String   @id @default(cuid())
+  filename    String
+  originalName String
+  mimeType    String
+  size        Int
+  url         String
+  thumbnail   String?
+  metadata    Json     @default("{}")
+  isPublic    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  
+  @@index([ownerId])
+  @@index([mimeType])
+}
+
+model AIJob {
+  id              String   @id @default(cuid())
+  type            String   // deck, image, rewrite, etc.
+  prompt          String
+  model           String
+  status          String   // pending, processing, completed, failed
+  result          Json?
+  error           String?
+  tokensUsed      Int?
+  costEstimate    Float?
+  createdAt       DateTime @default(now())
+  completedAt     DateTime?
+  
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Export {
+  id          String   @id @default(cuid())
+  format      String   // pdf, pptx, png, mp4, html
+  status      String   // pending, processing, completed, failed
+  options     Json     @default("{}")
+  fileUrl     String?
+  fileSize    Int?
+  error       String?
+  createdAt   DateTime @default(now())
+  completedAt DateTime?
+  
+  presentationId String
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  
+  @@index([presentationId])
+  @@index([status])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  type      String   // comment, share, ai_complete, etc.
+  title     String
+  message   String
+  data      Json     @default("{}")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+model SystemSettings {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
+  
+  @@index([key])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  resource  String
+  resourceId String?
+  details   Json     @default("{}")
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  
+  userId String?
+  user   User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
